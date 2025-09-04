@@ -1,0 +1,333 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard - Urban Crime Analysis{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-chart-line"></i> Crime Analysis Dashboard
+        </h1>
+        <p class="lead">Real-time insights into urban crime patterns using advanced machine learning models.</p>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-center stat-card">
+            <div class="card-body">
+                <div class="stat-icon">
+                    <i class="fas fa-exclamation-circle text-primary"></i>
+                </div>
+                <h5 class="card-title">Total Crimes (30d)</h5>
+                <h3 class="text-primary" id="total-crimes">-</h3>
+                <small class="text-muted">Loading...</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center stat-card">
+            <div class="card-body">
+                <div class="stat-icon">
+                    <i class="fas fa-calendar-day text-success"></i>
+                </div>
+                <h5 class="card-title">Daily Average</h5>
+                <h3 class="text-success" id="daily-average">-</h3>
+                <small class="text-muted">Last 30 days</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center stat-card">
+            <div class="card-body">
+                <div class="stat-icon">
+                    <i class="fas fa-fire text-warning"></i>
+                </div>
+                <h5 class="card-title">Active Hotspots</h5>
+                <h3 class="text-warning" id="active-hotspots">-</h3>
+                <small class="text-muted">High risk areas</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center stat-card">
+            <div class="card-body">
+                <div class="stat-icon">
+                    <i class="fas fa-bell text-danger"></i>
+                </div>
+                <h5 class="card-title">Anomalies</h5>
+                <h3 class="text-danger" id="recent-anomalies">-</h3>
+                <small class="text-muted">Last 7 days</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row">
+    <div class="col-md-6">
+        <div class="card chart-card">
+            <div class="card-header">
+                <h5><i class="fas fa-clock"></i> Crime Trends by Hour</h5>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="hourlyChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card chart-card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-pie"></i> Top Crime Types</h5>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="crimeTypesChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Weekly Pattern Chart -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card chart-card">
+            <div class="card-header">
+                <h5><i class="fas fa-calendar-week"></i> Weekly Crime Patterns</h5>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="weeklyChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-rocket"></i> Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <a href="{{ url_for('forecast') }}" class="btn btn-primary btn-lg w-100 mb-2 action-btn">
+                            <i class="fas fa-crystal-ball"></i> Generate Forecast
+                        </a>
+                        <small class="text-muted">Predict future crime trends</small>
+                    </div>
+                    <div class="col-md-3">
+                        <a href="{{ url_for('classify') }}" class="btn btn-success btn-lg w-100 mb-2 action-btn">
+                            <i class="fas fa-bullseye"></i> Classify Crime
+                        </a>
+                        <small class="text-muted">Predict crime type by location</small>
+                    </div>
+                    <div class="col-md-3">
+                        <a href="{{ url_for('hotspots') }}" class="btn btn-warning btn-lg w-100 mb-2 action-btn">
+                            <i class="fas fa-map-marked-alt"></i> View Hotspots
+                        </a>
+                        <small class="text-muted">Identify high-risk areas</small>
+                    </div>
+                    <div class="col-md-3">
+                        <a href="{{ url_for('anomalies') }}" class="btn btn-danger btn-lg w-100 mb-2 action-btn">
+                            <i class="fas fa-exclamation-triangle"></i> Detect Anomalies
+                        </a>
+                        <small class="text-muted">Find unusual patterns</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loading State -->
+<div id="loading" class="loading-overlay" style="display: none;">
+    <div class="loading-content">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p>Loading dashboard data...</p>
+    </div>
+</div>
+
+<div id="messages"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let hourlyChart, crimeTypesChart, weeklyChart;
+
+// Initialize dashboard
+document.addEventListener('DOMContentLoaded', function() {
+    loadDashboardData();
+});
+
+async function loadDashboardData() {
+    showLoading('loading');
+    
+    try {
+        // Load statistics
+        const stats = await makeAPICall('/api/stats');
+        updateStatistics(stats);
+        
+        // Load hotspots for count
+        const hotspots = await makeAPICall('/api/hotspots');
+        document.getElementById('active-hotspots').textContent = hotspots.high_risk_areas || 0;
+        
+        // Load anomalies for count
+        const anomalies = await makeAPICall('/api/anomalies?days_back=7');
+        document.getElementById('recent-anomalies').textContent = anomalies.total_anomalies || 0;
+        
+        // Create charts
+        createCharts(stats);
+        
+        hideLoading('loading');
+        
+    } catch (error) {
+        hideLoading('loading');
+        showError('messages', 'Failed to load dashboard data: ' + error.message);
+    }
+}
+
+function updateStatistics(stats) {
+    document.getElementById('total-crimes').textContent = 
+        stats.total_crimes_last_30_days?.toLocaleString() || '0';
+    document.getElementById('daily-average').textContent = 
+        Math.round(stats.average_daily_crimes || 0);
+    
+    // Update loading text
+    document.querySelector('#total-crimes').nextElementSibling.textContent = 'Last 30 days';
+}
+
+function createCharts(stats) {
+    // Hourly crimes chart
+    const hourlyCtx = document.getElementById('hourlyChart').getContext('2d');
+    const hourlyData = stats.crimes_by_hour || {};
+    const hours = Array.from({length: 24}, (_, i) => i);
+    const hourlyCounts = hours.map(hour => hourlyData[hour] || 0);
+    
+    hourlyChart = new Chart(hourlyCtx, {
+        type: 'line',
+        data: {
+            labels: hours.map(h => `${h}:00`),
+            datasets: [{
+                label: 'Crimes by Hour',
+                data: hourlyCounts,
+                borderColor: 'rgb(75, 192, 192)',
+                backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                tension: 0.1,
+                fill: true
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Crime Distribution by Hour of Day'
+                },
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Number of Crimes'
+                    }
+                }
+            }
+        }
+    });
+    
+    // Crime types chart
+    const crimeTypesCtx = document.getElementById('crimeTypesChart').getContext('2d');
+    const crimeTypes = stats.most_common_crime_types || {};
+    const crimeTypeLabels = Object.keys(crimeTypes);
+    const crimeTypeCounts = Object.values(crimeTypes);
+    
+    crimeTypesChart = new Chart(crimeTypesCtx, {
+        type: 'doughnut',
+        data: {
+            labels: crimeTypeLabels,
+            datasets: [{
+                data: crimeTypeCounts,
+                backgroundColor: [
+                    '#FF6384',
+                    '#36A2EB',
+                    '#FFCE56',
+                    '#4BC0C0',
+                    '#9966FF',
+                    '#FF9F40'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Most Common Crime Types (Last 30 Days)'
+                },
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+    
+    // Weekly pattern chart
+    const weeklyCtx = document.getElementById('weeklyChart').getContext('2d');
+    const weeklyData = stats.crimes_by_day_of_week || {};
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const weeklyCounts = Array.from({length: 7}, (_, i) => weeklyData[i] || 0);
+    
+    weeklyChart = new Chart(weeklyCtx, {
+        type: 'bar',
+        data: {
+            labels: dayNames,
+            datasets: [{
+                label: 'Crimes by Day of Week',
+                data: weeklyCounts,
+                backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                borderColor: 'rgba(54, 162, 235, 1)',
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Crime Distribution by Day of Week'
+                },
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Number of Crimes'
+                    }
+                }
+            }
+        }
+    });
+}
+</script>
+{% endblock %}

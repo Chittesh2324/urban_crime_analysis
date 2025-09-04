@@ -1,0 +1,548 @@
+{% extends 'base.html' %}
+
+{% block title %}Anomaly Detection - Urban Crime Analysis{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-exclamation-triangle"></i> Anomaly Detection
+        </h1>
+        <p class="lead">Identify unusual crime patterns using deep learning Autoencoder models.</p>
+    </div>
+</div>
+
+<!-- Controls and Summary -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-cogs"></i> Detection Settings</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="daysBack" class="form-label">Analysis Period (Days):</label>
+                            <select class="form-control" id="daysBack">
+                                <option value="7">Last 7 Days</option>
+                                <option value="14">Last 14 Days</option>
+                                <option value="30">Last 30 Days</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="sensitivityLevel" class="form-label">Sensitivity Level:</label>
+                            <select class="form-control" id="sensitivityLevel">
+                                <option value="HIGH">High (More Anomalies)</option>
+                                <option value="MEDIUM" selected>Medium (Balanced)</option>
+                                <option value="LOW">Low (Fewer Anomalies)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <button class="btn btn-primary" onclick="detectAnomalies()" id="detectBtn">
+                        <span class="spinner-border spinner-border-sm d-none" id="detectSpinner" role="status"></span>
+                        <i class="fas fa-search"></i> Detect Anomalies
+                    </button>
+                    <button class="btn btn-success" onclick="exportAnomalies()" id="exportBtn" disabled>
+                        <i class="fas fa-download"></i> Export Results
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-pie"></i> Detection Summary</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <div class="stat-display">
+                            <h4 class="text-danger" id="totalAnomalies">-</h4>
+                            <small class="text-muted">Anomalies Found</small>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="stat-display">
+                            <h4 class="text-warning" id="anomalyRate">-</h4>
+                            <small class="text-muted">Anomaly Rate</small>
+                        </div>
+                    </div>
+                </div>
+                <hr>
+                <div class="text-center">
+                    <h4 class="text-info" id="totalRecords">-</h4>
+                    <small class="text-muted">Records Analyzed</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Anomaly Distribution Chart -->
+<div class="row">
+    <div class="col-12">
+        <div class="card chart-card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-bar"></i> Anomaly Score Distribution</h5>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="anomalyChart"></canvas>
+                </div>
+                <div id="anomalyLoading" class="loading-state" style="display: none;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Detecting anomalies...</span>
+                    </div>
+                    <p>Analyzing crime patterns for unusual activity...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Anomaly Map -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5><i class="fas fa-map-marked"></i> Anomaly Locations</h5>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="toggleSeverityFilter()">
+                        <i class="fas fa-filter"></i> Filter by Severity
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fitMapToAnomalies()">
+                        <i class="fas fa-expand-arrows-alt"></i> Fit to Anomalies
+                    </button>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div id="anomalyMap" class="map-container"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Severity Legend -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-palette"></i> Anomaly Severity Legend</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="legend-color" style="background-color: #dc3545;"></div>
+                            <span><strong>High Severity</strong> - Score > 1.5x threshold</span>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="legend-color" style="background-color: #ffc107;"></div>
+                            <span><strong>Medium Severity</strong> - Score > threshold</span>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="legend-color" style="background-color: #6c757d;"></div>
+                            <span><strong>Normal</strong> - Score below threshold</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Detailed Anomalies Table -->
+<div class="row mt-4" id="anomaliesTableContainer" style="display: none;">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-table"></i> Detailed Anomaly Analysis</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped" id="anomaliesTable">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Location</th>
+                                <th>Time Features</th>
+                                <th>Anomaly Score</th>
+                                <th>Severity</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="anomaliesTableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Model Information -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card info-card">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle"></i> About the Autoencoder Anomaly Detection Model</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Model Architecture:</h6>
+                        <ul>
+                            <li><strong>Autoencoder:</strong> Neural network that learns to reconstruct normal patterns</li>
+                            <li><strong>Reconstruction Error:</strong> Measures how well the model can recreate input data</li>
+                            <li><strong>Unsupervised Learning:</strong> Trained only on normal crime patterns</li>
+                            <li><strong>Threshold-Based:</strong> Anomalies detected when reconstruction error exceeds threshold</li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Key Features:</h6>
+                        <ul>
+                            <li><strong>Multi-dimensional:</strong> Analyzes location, time, and administrative features</li>
+                            <li><strong>Adaptive Threshold:</strong> Automatically adjusts sensitivity based on data distribution</li>
+                            <li><strong>Real-time Detection:</strong> Can identify anomalies in streaming crime data</li>
+                            <li><strong>Explainable:</strong> Provides scores indicating degree of anomaly</li>
+                        </ul>
+                    </div>
+                </div>
+                <p class="text-muted">
+                    <small><i class="fas fa-lightbulb"></i> 
+                    Tip: High anomaly scores may indicate unusual crime patterns that warrant further investigation by law enforcement.</small>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="messages"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let anomalyMap;
+let anomalyChart;
+let anomaliesData = null;
+let markersLayer = null;
+let currentSeverityFilter = 'ALL';
+
+document.addEventListener('DOMContentLoaded', function() {
+    initializeMap();
+    detectAnomalies(); // Load anomalies on page load
+});
+
+function initializeMap() {
+    // Initialize the anomaly map
+    anomalyMap = L.map('anomalyMap').setView([41.8781, -87.6298], 11);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(anomalyMap);
+    
+    // Initialize markers layer
+    markersLayer = L.layerGroup().addTo(anomalyMap);
+}
+
+async function detectAnomalies() {
+    const detectBtn = document.getElementById('detectBtn');
+    const spinner = document.getElementById('detectSpinner');
+    
+    // Show loading state
+    detectBtn.disabled = true;
+    spinner.classList.remove('d-none');
+    showLoading('anomalyLoading');
+    document.getElementById('messages').innerHTML = '';
+    
+    try {
+        const daysBack = document.getElementById('daysBack').value;
+        const response = await makeAPICall(`/api/anomalies?days_back=${daysBack}`);
+        anomaliesData = response;
+        
+        // Update summary
+        updateSummary(response);
+        
+        // Create chart
+        createAnomalyChart(response.anomalies);
+        
+        // Update map
+        updateAnomalyMap(response.anomalies);
+        
+        // Update table
+        updateAnomaliesTable(response.anomalies);
+        
+        // Enable export
+        document.getElementById('exportBtn').disabled = false;
+        
+        hideLoading('anomalyLoading');
+        showSuccess('messages', `Detected ${response.total_anomalies} anomalies from ${response.total_records} records`);
+        
+    } catch (error) {
+        hideLoading('anomalyLoading');
+        showError('messages', 'Failed to detect anomalies: ' + error.message);
+    } finally {
+        detectBtn.disabled = false;
+        spinner.classList.add('d-none');
+    }
+}
+
+function updateSummary(response) {
+    document.getElementById('totalAnomalies').textContent = response.total_anomalies || 0;
+    document.getElementById('anomalyRate').textContent = (response.anomaly_rate || 0).toFixed(1) + '%';
+    document.getElementById('totalRecords').textContent = response.total_records?.toLocaleString() || '0';
+}
+
+function createAnomalyChart(anomalies) {
+    const ctx = document.getElementById('anomalyChart').getContext('2d');
+    
+    if (anomalyChart) {
+        anomalyChart.destroy();
+    }
+    
+    if (!anomalies || anomalies.length === 0) {
+        ctx.font = '16px Arial';
+        ctx.fillStyle = '#6c757d';
+        ctx.textAlign = 'center';
+        ctx.fillText('No anomalies detected', ctx.canvas.width / 2, ctx.canvas.height / 2);
+        return;
+    }
+    
+    // Create histogram of anomaly scores
+    const scores = anomalies.map(a => a.anomaly_score);
+    const bins = 20;
+    const min = Math.min(...scores);
+    const max = Math.max(...scores);
+    const binSize = (max - min) / bins;
+    
+    const histogram = new Array(bins).fill(0);
+    const labels = [];
+    
+    for (let i = 0; i < bins; i++) {
+        const binStart = min + i * binSize;
+        const binEnd = min + (i + 1) * binSize;
+        labels.push(`${binStart.toFixed(2)}-${binEnd.toFixed(2)}`);
+        
+        scores.forEach(score => {
+            if (score >= binStart && score < binEnd) {
+                histogram[i]++;
+            }
+        });
+    }
+    
+    anomalyChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Number of Anomalies',
+                data: histogram,
+                backgroundColor: 'rgba(220, 53, 69, 0.6)',
+                borderColor: 'rgba(220, 53, 69, 1)',
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Distribution of Anomaly Scores'
+                },
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Number of Anomalies'
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Anomaly Score Range'
+                    }
+                }
+            }
+        }
+    });
+}
+
+function updateAnomalyMap(anomalies) {
+    // Clear existing markers
+    markersLayer.clearLayers();
+    
+    if (!anomalies || anomalies.length === 0) {
+        return;
+    }
+    
+    // Filter by severity if needed
+    const filteredAnomalies = currentSeverityFilter === 'ALL' 
+        ? anomalies 
+        : anomalies.filter(a => a.severity === currentSeverityFilter);
+    
+    // Add markers for each anomaly
+    filteredAnomalies.forEach(anomaly => {
+        const color = getSeverityColor(anomaly.severity);
+        const radius = Math.max(100, anomaly.anomaly_score * 50);
+        
+        const circle = L.circle([anomaly.latitude, anomaly.longitude], {
+            color: color,
+            fillColor: color,
+            fillOpacity: 0.7,
+            radius: radius
+        }).addTo(markersLayer);
+        
+        // Add popup with anomaly details
+        circle.bindPopup(`
+            <strong>Anomaly Detected</strong><br>
+            Severity: <span class="badge bg-${getSeverityBadgeClass(anomaly.severity)}">${anomaly.severity}</span><br>
+            Score: ${anomaly.anomaly_score.toFixed(3)}<br>
+            Threshold: ${anomaly.threshold.toFixed(3)}<br>
+            Location: ${anomaly.latitude.toFixed(4)}, ${anomaly.longitude.toFixed(4)}<br>
+            Hour: ${anomaly.hour}<br>
+            Day of Week: ${getDayName(anomaly.day_of_week)}<br>
+            Month: ${anomaly.month}
+        `);
+    });
+}
+
+function updateAnomaliesTable(anomalies) {
+    const tbody = document.getElementById('anomaliesTableBody');
+    tbody.innerHTML = '';
+    
+    if (!anomalies || anomalies.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center">No anomalies detected</td></tr>';
+        document.getElementById('anomaliesTableContainer').style.display = 'block';
+        return;
+    }
+    
+    // Sort by anomaly score (highest first)
+    const sortedAnomalies = anomalies.sort((a, b) => b.anomaly_score - a.anomaly_score);
+    
+    sortedAnomalies.slice(0, 50).forEach(anomaly => { // Show top 50
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${anomaly.latitude.toFixed(4)}, ${anomaly.longitude.toFixed(4)}</td>
+            <td>
+                <small>
+                    Hour: ${anomaly.hour}<br>
+                    Day: ${getDayName(anomaly.day_of_week)}<br>
+                    Month: ${anomaly.month}
+                </small>
+            </td>
+            <td><strong class="text-danger">${anomaly.anomaly_score.toFixed(3)}</strong></td>
+            <td><span class="badge bg-${getSeverityBadgeClass(anomaly.severity)}">${anomaly.severity}</span></td>
+            <td>
+                <button class="btn btn-sm btn-outline-primary" onclick="centerMapOnAnomaly(${anomaly.latitude}, ${anomaly.longitude})">
+                    <i class="fas fa-crosshairs"></i> View
+                </button>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+    
+    document.getElementById('anomaliesTableContainer').style.display = 'block';
+}
+
+function getSeverityColor(severity) {
+    switch (severity) {
+        case 'HIGH': return '#dc3545';
+        case 'MEDIUM': return '#ffc107';
+        default: return '#6c757d';
+    }
+}
+
+function getSeverityBadgeClass(severity) {
+    switch (severity) {
+        case 'HIGH': return 'danger';
+        case 'MEDIUM': return 'warning';
+        default: return 'secondary';
+    }
+}
+
+function getDayName(dayIndex) {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    return days[dayIndex] || 'Unknown';
+}
+
+function centerMapOnAnomaly(lat, lng) {
+    anomalyMap.setView([lat, lng], 15);
+    // Flash the marker
+    markersLayer.eachLayer(layer => {
+        const latLng = layer.getLatLng();
+        if (Math.abs(latLng.lat - lat) < 0.001 && Math.abs(latLng.lng - lng) < 0.001) {
+            layer.openPopup();
+        }
+    });
+}
+
+function toggleSeverityFilter() {
+    const filters = ['ALL', 'HIGH', 'MEDIUM'];
+    const currentIndex = filters.indexOf(currentSeverityFilter);
+    currentSeverityFilter = filters[(currentIndex + 1) % filters.length];
+    
+    if (anomaliesData && anomaliesData.anomalies) {
+        updateAnomalyMap(anomaliesData.anomalies);
+    }
+    
+    showSuccess('messages', `Filter set to: ${currentSeverityFilter}`);
+}
+
+function fitMapToAnomalies() {
+    if (markersLayer.getLayers().length > 0) {
+        const group = new L.featureGroup(markersLayer.getLayers());
+        anomalyMap.fitBounds(group.getBounds().pad(0.1));
+    }
+}
+
+function exportAnomalies() {
+    if (!anomaliesData || !anomaliesData.anomalies || anomaliesData.anomalies.length === 0) {
+        showError('messages', 'No anomalies data to export');
+        return;
+    }
+    
+    // Create CSV content
+    const csvContent = [
+        ['Latitude', 'Longitude', 'Hour', 'Day_of_Week', 'Month', 'Anomaly_Score', 'Severity'].join(','),
+        ...anomaliesData.anomalies.map(item => [
+            item.latitude,
+            item.longitude,
+            item.hour,
+            item.day_of_week,
+            item.month,
+            item.anomaly_score,
+            item.severity
+        ].join(','))
+    ].join('\n');
+    
+    // Download CSV
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `crime_anomalies_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+    
+    showSuccess('messages', 'Anomalies data exported successfully');
+}
+</script>
+{% endblock %}

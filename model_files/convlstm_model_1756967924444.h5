@@ -1,0 +1,4 @@
+# ConvLSTM Model File (Binary)
+# This is a placeholder for the actual trained ConvLSTM model
+# In a real deployment, this would be the actual .h5 model file
+# The ML model manager handles fallback to mock models when files are not available

@@ -1,0 +1,4 @@
+# Crime Label Encoder File (Binary)
+# This is a placeholder for the actual trained label encoder
+# In a real deployment, this would be the actual pickled LabelEncoder
+# The ML model manager handles fallback when files are not available

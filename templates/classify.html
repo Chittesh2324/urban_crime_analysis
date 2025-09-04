@@ -1,0 +1,437 @@
+{% extends 'base.html' %}
+
+{% block title %}Crime Classification - Urban Crime Analysis{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-bullseye"></i> Crime Type Classification
+        </h1>
+        <p class="lead">Predict crime type based on location, time, and contextual features using XGBoost.</p>
+    </div>
+</div>
+
+<!-- Input Form -->
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-map-marker-alt"></i> Location & Time Input</h5>
+            </div>
+            <div class="card-body">
+                <form id="classificationForm">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="latitude" class="form-label">Latitude:</label>
+                                <input type="number" class="form-control" id="latitude" step="0.000001" 
+                                       placeholder="41.8781" value="41.8781" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="longitude" class="form-label">Longitude:</label>
+                                <input type="number" class="form-control" id="longitude" step="0.000001" 
+                                       placeholder="-87.6298" value="-87.6298" required>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="hour" class="form-label">Hour (0-23):</label>
+                                <select class="form-control" id="hour" required>
+                                    <option value="">Select Hour</option>
+                                    <script>
+                                        for (let i = 0; i < 24; i++) {
+                                            document.write(`<option value="${i}">${i}:00</option>`);
+                                        }
+                                    </script>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="dayOfWeek" class="form-label">Day of Week:</label>
+                                <select class="form-control" id="dayOfWeek" required>
+                                    <option value="">Select Day</option>
+                                    <option value="0">Monday</option>
+                                    <option value="1">Tuesday</option>
+                                    <option value="2">Wednesday</option>
+                                    <option value="3">Thursday</option>
+                                    <option value="4">Friday</option>
+                                    <option value="5">Saturday</option>
+                                    <option value="6">Sunday</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="month" class="form-label">Month:</label>
+                                <select class="form-control" id="month" required>
+                                    <option value="">Select Month</option>
+                                    <option value="1">January</option>
+                                    <option value="2">February</option>
+                                    <option value="3">March</option>
+                                    <option value="4">April</option>
+                                    <option value="5">May</option>
+                                    <option value="6">June</option>
+                                    <option value="7">July</option>
+                                    <option value="8">August</option>
+                                    <option value="9">September</option>
+                                    <option value="10">October</option>
+                                    <option value="11">November</option>
+                                    <option value="12">December</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="district" class="form-label">District (Optional):</label>
+                                <input type="number" class="form-control" id="district" min="1" max="25" placeholder="1">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <button type="button" class="btn btn-secondary" onclick="getCurrentLocation()">
+                            <i class="fas fa-location-arrow"></i> Use Current Location
+                        </button>
+                        <button type="submit" class="btn btn-primary" id="classifyBtn">
+                            <span class="spinner-border spinner-border-sm d-none" id="classifySpinner" role="status"></span>
+                            <i class="fas fa-search"></i> Classify Crime Type
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-map"></i> Location Preview</h5>
+            </div>
+            <div class="card-body p-0">
+                <div id="locationMap" style="height: 300px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Classification Results -->
+<div class="row" id="classificationResults" style="display: none;">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-bar"></i> Classification Results</h5>
+            </div>
+            <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <div class="prediction-result">
+                            <h3 class="text-primary" id="predictedType">-</h3>
+                            <p class="text-muted">Most Likely Crime Type</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="prediction-result">
+                            <h3 class="text-success" id="predictionConfidence">-</h3>
+                            <p class="text-muted">Confidence Level</p>
+                        </div>
+                    </div>
+                </div>
+                <canvas id="probabilityChart"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-list"></i> All Predictions</h5>
+            </div>
+            <div class="card-body">
+                <div id="allPredictions">
+                    <!-- Predictions will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Feature Importance -->
+<div class="row mt-4" id="featureImportanceSection" style="display: none;">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-weight-hanging"></i> Model Information</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>XGBoost Model Features:</h6>
+                        <ul>
+                            <li><strong>Spatial:</strong> Latitude, Longitude</li>
+                            <li><strong>Temporal:</strong> Hour, Day of Week, Month</li>
+                            <li><strong>Administrative:</strong> District, Ward, Beat, Community Area</li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Crime Types Supported:</h6>
+                        <ul>
+                            <li>THEFT</li>
+                            <li>BATTERY</li>
+                            <li>CRIMINAL DAMAGE</li>
+                            <li>ASSAULT</li>
+                            <li>BURGLARY</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="messages"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let locationMap;
+let locationMarker;
+let probabilityChart;
+
+document.addEventListener('DOMContentLoaded', function() {
+    initializeLocationMap();
+    setupFormHandlers();
+    setCurrentDateTime();
+});
+
+function initializeLocationMap() {
+    // Initialize location preview map
+    locationMap = L.map('locationMap').setView([41.8781, -87.6298], 11);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(locationMap);
+    
+    // Add initial marker
+    locationMarker = L.marker([41.8781, -87.6298]).addTo(locationMap);
+    
+    // Update coordinates when map is clicked
+    locationMap.on('click', function(e) {
+        const lat = e.latlng.lat;
+        const lng = e.latlng.lng;
+        
+        document.getElementById('latitude').value = lat.toFixed(6);
+        document.getElementById('longitude').value = lng.toFixed(6);
+        
+        updateMapMarker(lat, lng);
+    });
+}
+
+function setupFormHandlers() {
+    // Update map when coordinates change
+    document.getElementById('latitude').addEventListener('input', updateMapFromInputs);
+    document.getElementById('longitude').addEventListener('input', updateMapFromInputs);
+    
+    // Form submission
+    document.getElementById('classificationForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        classifyCrime();
+    });
+}
+
+function setCurrentDateTime() {
+    const now = new Date();
+    document.getElementById('hour').value = now.getHours();
+    document.getElementById('dayOfWeek').value = now.getDay() === 0 ? 6 : now.getDay() - 1; // Adjust for Monday = 0
+    document.getElementById('month').value = now.getMonth() + 1;
+}
+
+function updateMapFromInputs() {
+    const lat = parseFloat(document.getElementById('latitude').value);
+    const lng = parseFloat(document.getElementById('longitude').value);
+    
+    if (!isNaN(lat) && !isNaN(lng)) {
+        updateMapMarker(lat, lng);
+    }
+}
+
+function updateMapMarker(lat, lng) {
+    locationMarker.setLatLng([lat, lng]);
+    locationMap.setView([lat, lng], locationMap.getZoom());
+}
+
+function getCurrentLocation() {
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function(position) {
+            const lat = position.coords.latitude;
+            const lng = position.coords.longitude;
+            
+            document.getElementById('latitude').value = lat.toFixed(6);
+            document.getElementById('longitude').value = lng.toFixed(6);
+            
+            updateMapMarker(lat, lng);
+            showSuccess('messages', 'Location updated to current position');
+        }, function(error) {
+            showError('messages', 'Failed to get current location: ' + error.message);
+        });
+    } else {
+        showError('messages', 'Geolocation is not supported by this browser');
+    }
+}
+
+async function classifyCrime() {
+    const classifyBtn = document.getElementById('classifyBtn');
+    const spinner = document.getElementById('classifySpinner');
+    
+    // Show loading state
+    classifyBtn.disabled = true;
+    spinner.classList.remove('d-none');
+    document.getElementById('messages').innerHTML = '';
+    
+    try {
+        // Collect form data
+        const data = {
+            latitude: parseFloat(document.getElementById('latitude').value),
+            longitude: parseFloat(document.getElementById('longitude').value),
+            hour: parseInt(document.getElementById('hour').value),
+            day_of_week: parseInt(document.getElementById('dayOfWeek').value),
+            month: parseInt(document.getElementById('month').value),
+            district: parseInt(document.getElementById('district').value) || 1
+        };
+        
+        // Validate coordinates
+        if (data.latitude < 41.6 || data.latitude > 42.1 || 
+            data.longitude < -88.0 || data.longitude > -87.5) {
+            throw new Error('Coordinates must be within Chicago area bounds');
+        }
+        
+        const response = await makeAPICall('/api/classify', 'POST', data);
+        
+        // Show results
+        displayClassificationResults(response);
+        
+        showSuccess('messages', 'Crime classification completed successfully');
+        
+    } catch (error) {
+        showError('messages', 'Classification failed: ' + error.message);
+    } finally {
+        classifyBtn.disabled = false;
+        spinner.classList.add('d-none');
+    }
+}
+
+function displayClassificationResults(data) {
+    // Show results section
+    document.getElementById('classificationResults').style.display = 'block';
+    document.getElementById('featureImportanceSection').style.display = 'block';
+    
+    // Update main prediction
+    document.getElementById('predictedType').textContent = data.predicted_type || 'Unknown';
+    document.getElementById('predictionConfidence').textContent = 
+        Math.round(data.confidence || 0) + '%';
+    
+    // Create probability chart
+    createProbabilityChart(data.all_predictions || []);
+    
+    // Update all predictions list
+    updatePredictionsList(data.all_predictions || []);
+}
+
+function createProbabilityChart(predictions) {
+    const ctx = document.getElementById('probabilityChart').getContext('2d');
+    
+    const labels = predictions.map(p => p.crime_type);
+    const probabilities = predictions.map(p => p.confidence);
+    
+    if (probabilityChart) {
+        probabilityChart.destroy();
+    }
+    
+    probabilityChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Probability (%)',
+                data: probabilities,
+                backgroundColor: [
+                    'rgba(255, 99, 132, 0.6)',
+                    'rgba(54, 162, 235, 0.6)',
+                    'rgba(255, 205, 86, 0.6)',
+                    'rgba(75, 192, 192, 0.6)',
+                    'rgba(153, 102, 255, 0.6)'
+                ],
+                borderColor: [
+                    'rgba(255, 99, 132, 1)',
+                    'rgba(54, 162, 235, 1)',
+                    'rgba(255, 205, 86, 1)',
+                    'rgba(75, 192, 192, 1)',
+                    'rgba(153, 102, 255, 1)'
+                ],
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Crime Type Probabilities'
+                },
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 100,
+                    title: {
+                        display: true,
+                        text: 'Confidence (%)'
+                    }
+                }
+            }
+        }
+    });
+}
+
+function updatePredictionsList(predictions) {
+    const container = document.getElementById('allPredictions');
+    container.innerHTML = '';
+    
+    predictions.forEach((prediction, index) => {
+        const item = document.createElement('div');
+        item.className = 'prediction-item mb-2 p-2 border rounded';
+        
+        const confidenceClass = prediction.confidence > 50 ? 'text-success' : 
+                               prediction.confidence > 25 ? 'text-warning' : 'text-muted';
+        
+        item.innerHTML = `
+            <div class="d-flex justify-content-between align-items-center">
+                <span><strong>${prediction.crime_type}</strong></span>
+                <span class="${confidenceClass}">${Math.round(prediction.confidence)}%</span>
+            </div>
+            <div class="progress mt-1" style="height: 4px;">
+                <div class="progress-bar" role="progressbar" 
+                     style="width: ${prediction.confidence}%" 
+                     aria-valuenow="${prediction.confidence}" 
+                     aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
+        `;
+        
+        container.appendChild(item);
+    });
+}
+</script>
+{% endblock %}

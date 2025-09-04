@@ -1,0 +1,4 @@
+# Autoencoder Scaler File (Binary) 
+# This is a placeholder for the actual trained scaler
+# In a real deployment, this would be the actual pickled StandardScaler
+# The ML model manager handles fallback when files are not available

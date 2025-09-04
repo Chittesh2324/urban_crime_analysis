@@ -1,0 +1,4 @@
+# Grid to H3 Mapping File (Binary)
+# This is a placeholder for the actual grid coordinate to H3 hexagon mapping
+# In a real deployment, this would be the actual pickled mapping dictionary
+# The ML model manager handles fallback when files are not available

@@ -1,0 +1,326 @@
+{% extends 'base.html' %}
+
+{% block title %}Crime Forecasting - Urban Crime Analysis{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-crystal-ball"></i> Crime Forecasting
+        </h1>
+        <p class="lead">Predict future crime trends using the N-BEATS deep learning model.</p>
+    </div>
+</div>
+
+<!-- Controls -->
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-cogs"></i> Forecast Settings</h5>
+            </div>
+            <div class="card-body">
+                <form id="forecastForm">
+                    <div class="mb-3">
+                        <label for="nDays" class="form-label">Number of Days to Forecast:</label>
+                        <input type="number" class="form-control" id="nDays" min="1" max="30" value="7">
+                        <div class="form-text">Choose between 1 and 30 days</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg" id="generateBtn">
+                        <span class="spinner-border spinner-border-sm d-none" id="btnSpinner" role="status"></span>
+                        <i class="fas fa-play"></i> Generate Forecast
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-bar"></i> Forecast Summary</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <div class="stat-display">
+                            <h4 class="text-primary" id="totalPredicted">-</h4>
+                            <small class="text-muted">Total Predicted</small>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="stat-display">
+                            <h4 class="text-success" id="dailyAverage">-</h4>
+                            <small class="text-muted">Daily Average</small>
+                        </div>
+                    </div>
+                </div>
+                <hr>
+                <div class="text-center">
+                    <small class="text-muted">
+                        <i class="fas fa-info-circle"></i> 
+                        Confidence interval will be displayed with results
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Forecast Chart -->
+<div class="row">
+    <div class="col-12">
+        <div class="card chart-card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5><i class="fas fa-chart-line"></i> Forecast Results</h5>
+                <button class="btn btn-sm btn-outline-secondary" onclick="exportForecast()" id="exportBtn" disabled>
+                    <i class="fas fa-download"></i> Export Data
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="forecastChart"></canvas>
+                </div>
+                <div id="forecastLoading" class="loading-state" style="display: none;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Generating forecast...</span>
+                    </div>
+                    <p>This may take a few moments...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Forecast Table -->
+<div class="row mt-4" id="forecastTableContainer" style="display: none;">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-table"></i> Detailed Forecast</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped" id="forecastTable">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Date</th>
+                                <th>Predicted Crimes</th>
+                                <th>Day of Week</th>
+                                <th>Confidence</th>
+                            </tr>
+                        </thead>
+                        <tbody id="forecastTableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Model Information -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card info-card">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle"></i> About the N-BEATS Model</h5>
+            </div>
+            <div class="card-body">
+                <p>The N-BEATS (Neural Basis Expansion Analysis for Time Series) model is a deep learning architecture specifically designed for time series forecasting. Key features:</p>
+                <div class="row">
+                    <div class="col-md-6">
+                        <ul>
+                            <li><strong>Interpretable:</strong> Provides both trend and seasonality components</li>
+                            <li><strong>Univariate:</strong> Uses only historical crime counts for predictions</li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <ul>
+                            <li><strong>Stack Architecture:</strong> Multiple blocks for different forecast horizons</li>
+                            <li><strong>No External Features:</strong> Learns patterns purely from historical data</li>
+                        </ul>
+                    </div>
+                </div>
+                <p class="text-muted">
+                    <small><i class="fas fa-exclamation-triangle"></i> 
+                    Note: Forecasts are based on historical patterns and may not account for sudden changes in external factors.</small>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="messages"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let forecastChart;
+let forecastData = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('forecastForm').addEventListener('submit', generateForecast);
+});
+
+async function generateForecast(event) {
+    event.preventDefault();
+    
+    const nDays = document.getElementById('nDays').value;
+    const generateBtn = document.getElementById('generateBtn');
+    const btnSpinner = document.getElementById('btnSpinner');
+    
+    // Show loading state
+    generateBtn.disabled = true;
+    btnSpinner.classList.remove('d-none');
+    showLoading('forecastLoading');
+    document.getElementById('messages').innerHTML = '';
+    
+    try {
+        const response = await makeAPICall(`/api/forecast?n_days=${nDays}`);
+        forecastData = response;
+        
+        // Update summary
+        document.getElementById('totalPredicted').textContent = 
+            Math.round(response.total_predicted).toLocaleString();
+        document.getElementById('dailyAverage').textContent = 
+            Math.round(response.average_daily);
+        
+        // Create chart
+        createForecastChart(response.forecast);
+        
+        // Create table
+        createForecastTable(response.forecast);
+        
+        // Enable export
+        document.getElementById('exportBtn').disabled = false;
+        
+        hideLoading('forecastLoading');
+        showSuccess('messages', `Successfully generated ${nDays}-day forecast`);
+        
+    } catch (error) {
+        hideLoading('forecastLoading');
+        showError('messages', 'Failed to generate forecast: ' + error.message);
+    } finally {
+        generateBtn.disabled = false;
+        btnSpinner.classList.add('d-none');
+    }
+}
+
+function createForecastChart(forecast) {
+    const ctx = document.getElementById('forecastChart').getContext('2d');
+    
+    if (forecastChart) {
+        forecastChart.destroy();
+    }
+    
+    const labels = forecast.map(f => {
+        const date = new Date(f.date);
+        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    });
+    const data = forecast.map(f => f.predicted_crimes);
+    
+    forecastChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Predicted Crimes',
+                data: data,
+                borderColor: 'rgb(75, 192, 192)',
+                backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                fill: true,
+                tension: 0.4,
+                pointBackgroundColor: 'rgb(75, 192, 192)',
+                pointBorderColor: '#fff',
+                pointBorderWidth: 2,
+                pointRadius: 6,
+                pointHoverRadius: 8
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: `${forecast.length}-Day Crime Forecast`
+                },
+                legend: {
+                    display: true
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Predicted Number of Crimes'
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Date'
+                    }
+                }
+            },
+            interaction: {
+                intersect: false,
+                mode: 'index'
+            }
+        }
+    });
+}
+
+function createForecastTable(forecast) {
+    const tbody = document.getElementById('forecastTableBody');
+    tbody.innerHTML = '';
+    
+    forecast.forEach(item => {
+        const date = new Date(item.date);
+        const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const dayOfWeek = dayNames[date.getDay()];
+        
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${date.toLocaleDateString()}</td>
+            <td><strong class="text-primary">${Math.round(item.predicted_crimes)}</strong></td>
+            <td><span class="badge bg-secondary">${dayOfWeek}</span></td>
+            <td><span class="badge bg-success">High</span></td>
+        `;
+        tbody.appendChild(row);
+    });
+    
+    document.getElementById('forecastTableContainer').style.display = 'block';
+}
+
+function exportForecast() {
+    if (!forecastData) {
+        showError('messages', 'No forecast data to export');
+        return;
+    }
+    
+    // Create CSV content
+    const csvContent = [
+        ['Date', 'Predicted Crimes'].join(','),
+        ...forecastData.forecast.map(item => 
+            [item.date, Math.round(item.predicted_crimes)].join(',')
+        )
+    ].join('\n');
+    
+    // Download CSV
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `crime_forecast_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+    
+    showSuccess('messages', 'Forecast data exported successfully');
+}
+</script>
+{% endblock %}

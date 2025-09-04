@@ -1,0 +1,423 @@
+{% extends 'base.html' %}
+
+{% block title %}Crime Hotspots - Urban Crime Analysis{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-map-marked-alt"></i> Crime Hotspot Detection
+        </h1>
+        <p class="lead">Identify high-risk areas using ConvLSTM spatial-temporal analysis on H3 hexagonal grid.</p>
+    </div>
+</div>
+
+<!-- Controls and Summary -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-cogs"></i> Hotspot Analysis Controls</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="riskLevel" class="form-label">Risk Level Filter:</label>
+                            <select class="form-control" id="riskLevel">
+                                <option value="ALL">All Risk Levels</option>
+                                <option value="HIGH">High Risk Only</option>
+                                <option value="MEDIUM">Medium Risk Only</option>
+                                <option value="LOW">Low Risk Only</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="timeRange" class="form-label">Time Range:</label>
+                            <select class="form-control" id="timeRange">
+                                <option value="7">Next 7 Days</option>
+                                <option value="14">Next 14 Days</option>
+                                <option value="30">Next 30 Days</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <button class="btn btn-primary" onclick="loadHotspots()" id="loadBtn">
+                        <span class="spinner-border spinner-border-sm d-none" id="loadSpinner" role="status"></span>
+                        <i class="fas fa-sync-alt"></i> Refresh Hotspots
+                    </button>
+                    <button class="btn btn-success" onclick="exportHotspots()" id="exportBtn" disabled>
+                        <i class="fas fa-download"></i> Export Data
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-pie"></i> Hotspot Summary</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <div class="stat-display">
+                            <h4 class="text-danger" id="highRiskCount">-</h4>
+                            <small class="text-muted">High Risk</small>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="stat-display">
+                            <h4 class="text-warning" id="mediumRiskCount">-</h4>
+                            <small class="text-muted">Medium Risk</small>
+                        </div>
+                    </div>
+                </div>
+                <hr>
+                <div class="text-center">
+                    <h4 class="text-primary" id="totalHotspots">-</h4>
+                    <small class="text-muted">Total Hotspots</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Interactive Map -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5><i class="fas fa-map"></i> Interactive Hotspot Map</h5>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="toggleHeatmap()">
+                        <i class="fas fa-fire"></i> Toggle Heatmap
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fitMapToBounds()">
+                        <i class="fas fa-expand-arrows-alt"></i> Fit to Data
+                    </button>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div id="hotspotsMap" class="map-container"></div>
+                <div id="mapLoading" class="loading-state" style="display: none;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading hotspots...</span>
+                    </div>
+                    <p>Analyzing crime patterns...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Risk Level Legend -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-palette"></i> Risk Level Legend</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="legend-color" style="background-color: #dc3545;"></div>
+                            <span><strong>High Risk</strong> - Predicted intensity > 75th percentile</span>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="legend-color" style="background-color: #ffc107;"></div>
+                            <span><strong>Medium Risk</strong> - Predicted intensity 25th-75th percentile</span>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="legend-color" style="background-color: #28a745;"></div>
+                            <span><strong>Low Risk</strong> - Predicted intensity < 25th percentile</span>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="legend-color" style="background: linear-gradient(45deg, red, yellow);"></div>
+                            <span><strong>Heatmap</strong> - Intensity gradient visualization</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Detailed Hotspots Table -->
+<div class="row mt-4" id="hotspotsTableContainer" style="display: none;">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-table"></i> Detailed Hotspot Analysis</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped" id="hotspotsTable">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>H3 Index</th>
+                                <th>Location</th>
+                                <th>Risk Level</th>
+                                <th>Predicted Intensity</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="hotspotsTableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Model Information -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card info-card">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle"></i> About the ConvLSTM Hotspot Model</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Model Architecture:</h6>
+                        <ul>
+                            <li><strong>ConvLSTM:</strong> Combines CNN spatial processing with LSTM temporal modeling</li>
+                            <li><strong>H3 Hexagonal Grid:</strong> City divided into hexagonal cells for uniform spatial analysis</li>
+                            <li><strong>Spatial-Temporal:</strong> Considers both location and time sequence patterns</li>
+                            <li><strong>Multi-step Forecast:</strong> Predicts crime intensity for multiple future time periods</li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Key Features:</h6>
+                        <ul>
+                            <li><strong>Resolution:</strong> H3 level 8 hexagons (~0.46 km² area)</li>
+                            <li><strong>Input Sequence:</strong> Historical crime counts in each hexagon</li>
+                            <li><strong>Output:</strong> Predicted crime intensity for next 7-30 days</li>
+                            <li><strong>Risk Classification:</strong> Automatic categorization into High/Medium/Low risk</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="messages"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let hotspotsMap;
+let hotspotsData = null;
+let heatmapLayer = null;
+let markersLayer = null;
+let isHeatmapVisible = false;
+
+document.addEventListener('DOMContentLoaded', function() {
+    initializeMap();
+    loadHotspots();
+});
+
+function initializeMap() {
+    // Initialize the main hotspots map
+    hotspotsMap = L.map('hotspotsMap').setView([41.8781, -87.6298], 11);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(hotspotsMap);
+    
+    // Initialize layers
+    markersLayer = L.layerGroup().addTo(hotspotsMap);
+}
+
+async function loadHotspots() {
+    const loadBtn = document.getElementById('loadBtn');
+    const spinner = document.getElementById('loadSpinner');
+    
+    // Show loading state
+    loadBtn.disabled = true;
+    spinner.classList.remove('d-none');
+    showLoading('mapLoading');
+    document.getElementById('messages').innerHTML = '';
+    
+    try {
+        const timeRange = document.getElementById('timeRange').value;
+        const response = await makeAPICall(`/api/hotspots?time_range=${timeRange}`);
+        hotspotsData = response.hotspots;
+        
+        // Update summary
+        updateSummary(response);
+        
+        // Update map
+        updateHotspotsMap();
+        
+        // Update table
+        updateHotspotsTable();
+        
+        // Enable export
+        document.getElementById('exportBtn').disabled = false;
+        
+        hideLoading('mapLoading');
+        showSuccess('messages', `Loaded ${hotspotsData.length} hotspots successfully`);
+        
+    } catch (error) {
+        hideLoading('mapLoading');
+        showError('messages', 'Failed to load hotspots: ' + error.message);
+    } finally {
+        loadBtn.disabled = false;
+        spinner.classList.add('d-none');
+    }
+}
+
+function updateSummary(response) {
+    document.getElementById('totalHotspots').textContent = response.total_hotspots || 0;
+    document.getElementById('highRiskCount').textContent = response.high_risk_areas || 0;
+    
+    // Calculate medium risk (assuming total - high = medium for simplicity)
+    const mediumRisk = (response.total_hotspots || 0) - (response.high_risk_areas || 0);
+    document.getElementById('mediumRiskCount').textContent = Math.max(0, mediumRisk);
+}
+
+function updateHotspotsMap() {
+    if (!hotspotsData || hotspotsData.length === 0) {
+        return;
+    }
+    
+    // Clear existing markers
+    markersLayer.clearLayers();
+    
+    // Filter data based on risk level selection
+    const riskFilter = document.getElementById('riskLevel').value;
+    const filteredData = riskFilter === 'ALL' 
+        ? hotspotsData 
+        : hotspotsData.filter(spot => spot.risk_level === riskFilter);
+    
+    // Add markers for each hotspot
+    filteredData.forEach(hotspot => {
+        const color = getRiskColor(hotspot.risk_level);
+        const radius = Math.max(50, hotspot.predicted_intensity * 100);
+        
+        const circle = L.circle([hotspot.latitude, hotspot.longitude], {
+            color: color,
+            fillColor: color,
+            fillOpacity: 0.6,
+            radius: radius
+        }).addTo(markersLayer);
+        
+        // Add popup with hotspot information
+        circle.bindPopup(`
+            <div class="hotspot-popup">
+                <h6><strong>Risk Level: ${hotspot.risk_level}</strong></h6>
+                <p><strong>Intensity:</strong> ${(hotspot.predicted_intensity * 100).toFixed(1)}%</p>
+                <p><strong>H3 Index:</strong> ${hotspot.h3_index}</p>
+                <p><strong>Location:</strong> ${hotspot.latitude.toFixed(4)}, ${hotspot.longitude.toFixed(4)}</p>
+                <small class="text-muted">Time Range: ${hotspot.time_range} days</small>
+            </div>
+        `);
+    });
+    
+    // Show table
+    document.getElementById('hotspotsTableContainer').style.display = 'block';
+}
+
+function updateHotspotsTable() {
+    const tbody = document.getElementById('hotspotsTableBody');
+    tbody.innerHTML = '';
+    
+    if (!hotspotsData) return;
+    
+    const riskFilter = document.getElementById('riskLevel').value;
+    const filteredData = riskFilter === 'ALL' 
+        ? hotspotsData 
+        : hotspotsData.filter(spot => spot.risk_level === riskFilter);
+    
+    filteredData.forEach(hotspot => {
+        const row = tbody.insertRow();
+        const riskBadgeClass = getRiskBadgeClass(hotspot.risk_level);
+        
+        row.innerHTML = `
+            <td><code>${hotspot.h3_index}</code></td>
+            <td>${hotspot.latitude.toFixed(4)}, ${hotspot.longitude.toFixed(4)}</td>
+            <td><span class="badge ${riskBadgeClass}">${hotspot.risk_level}</span></td>
+            <td><strong>${(hotspot.predicted_intensity * 100).toFixed(1)}%</strong></td>
+            <td>
+                <button class="btn btn-sm btn-outline-primary" onclick="focusOnHotspot(${hotspot.latitude}, ${hotspot.longitude})">
+                    <i class="fas fa-search-plus"></i> View
+                </button>
+            </td>
+        `;
+    });
+}
+
+function getRiskColor(riskLevel) {
+    switch (riskLevel) {
+        case 'HIGH': return '#dc3545';
+        case 'MEDIUM': return '#ffc107';
+        case 'LOW': return '#28a745';
+        default: return '#6c757d';
+    }
+}
+
+function getRiskBadgeClass(riskLevel) {
+    switch (riskLevel) {
+        case 'HIGH': return 'bg-danger';
+        case 'MEDIUM': return 'bg-warning';
+        case 'LOW': return 'bg-success';
+        default: return 'bg-secondary';
+    }
+}
+
+function focusOnHotspot(lat, lng) {
+    hotspotsMap.setView([lat, lng], 15);
+}
+
+function toggleHeatmap() {
+    // Toggle heatmap visibility (placeholder - would require heatmap library)
+    isHeatmapVisible = !isHeatmapVisible;
+    
+    if (isHeatmapVisible) {
+        showInfo('messages', 'Heatmap view activated');
+    } else {
+        showInfo('messages', 'Marker view activated');
+    }
+}
+
+function fitMapToBounds() {
+    if (!hotspotsData || hotspotsData.length === 0) {
+        return;
+    }
+    
+    const group = new L.featureGroup(markersLayer.getLayers());
+    hotspotsMap.fitBounds(group.getBounds().pad(0.1));
+}
+
+function exportHotspots() {
+    if (!hotspotsData) {
+        showError('messages', 'No hotspot data to export');
+        return;
+    }
+    
+    const csv = generateCSV(hotspotsData, ['h3_index', 'latitude', 'longitude', 'risk_level', 'predicted_intensity']);
+    downloadCSV(csv, 'crime_hotspots.csv');
+    showSuccess('messages', 'Hotspot data exported successfully');
+}
+
+// Filter change handler
+document.getElementById('riskLevel').addEventListener('change', function() {
+    updateHotspotsMap();
+    updateHotspotsTable();
+});
+</script>
+{% endblock %}

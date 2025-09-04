@@ -1,0 +1,294 @@
+{% extends 'base.html' %}
+
+{% block title %}Crime Forecast - Urban Crime Analysis{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-crystal-ball"></i> Crime Forecasting
+        </h1>
+        <p class="lead">Predict future crime trends using the N-BEATS deep learning model.</p>
+    </div>
+</div>
+
+<!-- Forecast Controls -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-cogs"></i> Forecast Parameters</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="forecastDays" class="form-label">Forecast Horizon (Days):</label>
+                            <select class="form-control" id="forecastDays">
+                                <option value="7">7 Days</option>
+                                <option value="14">14 Days</option>
+                                <option value="21">21 Days</option>
+                                <option value="30">30 Days</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="confidenceInterval" class="form-label">Confidence Interval:</label>
+                            <select class="form-control" id="confidenceInterval">
+                                <option value="80">80%</option>
+                                <option value="90">90%</option>
+                                <option value="95" selected>95%</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-primary" onclick="generateForecast()" id="forecastBtn">
+                    <span class="spinner-border spinner-border-sm d-none" id="forecastSpinner" role="status"></span>
+                    <i class="fas fa-chart-line"></i> Generate Forecast
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle"></i> Model Information</h5>
+            </div>
+            <div class="card-body">
+                <p><strong>Model:</strong> N-BEATS</p>
+                <p><strong>Type:</strong> Deep Learning Time Series</p>
+                <p><strong>Input:</strong> 30-day historical sequence</p>
+                <p><strong>Output:</strong> Daily crime count predictions</p>
+                <div class="alert alert-info" role="alert">
+                    <small><i class="fas fa-lightbulb"></i> N-BEATS uses neural basis expansion for interpretable forecasting</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Forecast Results -->
+<div class="row" id="forecastResults" style="display: none;">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-area"></i> Forecast Visualization</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="forecastChart"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-calculator"></i> Forecast Summary</h5>
+            </div>
+            <div class="card-body">
+                <div class="stat-item mb-3">
+                    <h4 class="text-primary" id="totalPredicted">-</h4>
+                    <small class="text-muted">Total Predicted Crimes</small>
+                </div>
+                <div class="stat-item mb-3">
+                    <h4 class="text-success" id="averageDaily">-</h4>
+                    <small class="text-muted">Average Daily</small>
+                </div>
+                <div class="stat-item">
+                    <h4 class="text-info" id="trendDirection">-</h4>
+                    <small class="text-muted">Trend Direction</small>
+                </div>
+                <hr>
+                <button class="btn btn-outline-primary btn-sm w-100" onclick="exportForecast()">
+                    <i class="fas fa-download"></i> Export Data
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Forecast Table -->
+<div class="row mt-4" id="forecastTableContainer" style="display: none;">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-table"></i> Detailed Forecast Data</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped" id="forecastTable">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Date</th>
+                                <th>Day of Week</th>
+                                <th>Predicted Crimes</th>
+                                <th>Confidence Range</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody id="forecastTableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="messages"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let forecastChart;
+let forecastData = null;
+
+async function generateForecast() {
+    const forecastBtn = document.getElementById('forecastBtn');
+    const spinner = document.getElementById('forecastSpinner');
+    const nDays = document.getElementById('forecastDays').value;
+    
+    // Show loading state
+    forecastBtn.disabled = true;
+    spinner.classList.remove('d-none');
+    document.getElementById('messages').innerHTML = '';
+    
+    try {
+        const response = await makeAPICall(`/api/forecast?n_days=${nDays}`);
+        forecastData = response;
+        
+        // Show results sections
+        document.getElementById('forecastResults').style.display = 'block';
+        document.getElementById('forecastTableContainer').style.display = 'block';
+        
+        // Update summary
+        updateForecastSummary(response);
+        
+        // Create chart
+        createForecastChart(response);
+        
+        // Update table
+        updateForecastTable(response);
+        
+        showSuccess('messages', `Generated ${nDays}-day forecast successfully`);
+        
+    } catch (error) {
+        showError('messages', 'Failed to generate forecast: ' + error.message);
+    } finally {
+        forecastBtn.disabled = false;
+        spinner.classList.add('d-none');
+    }
+}
+
+function updateForecastSummary(data) {
+    document.getElementById('totalPredicted').textContent = 
+        data.total_predicted?.toLocaleString() || '0';
+    document.getElementById('averageDaily').textContent = 
+        Math.round(data.average_daily || 0);
+    
+    // Calculate trend
+    const forecast = data.forecast || [];
+    if (forecast.length >= 2) {
+        const firstHalf = forecast.slice(0, Math.floor(forecast.length / 2));
+        const secondHalf = forecast.slice(Math.floor(forecast.length / 2));
+        
+        const firstAvg = firstHalf.reduce((sum, d) => sum + d.predicted_crimes, 0) / firstHalf.length;
+        const secondAvg = secondHalf.reduce((sum, d) => sum + d.predicted_crimes, 0) / secondHalf.length;
+        
+        const trend = secondAvg > firstAvg ? 'Increasing' : 'Decreasing';
+        document.getElementById('trendDirection').textContent = trend;
+        document.getElementById('trendDirection').className = 
+            secondAvg > firstAvg ? 'text-warning' : 'text-success';
+    }
+}
+
+function createForecastChart(data) {
+    const ctx = document.getElementById('forecastChart').getContext('2d');
+    const forecast = data.forecast || [];
+    
+    const labels = forecast.map(d => new Date(d.date).toLocaleDateString());
+    const predictions = forecast.map(d => d.predicted_crimes);
+    
+    if (forecastChart) {
+        forecastChart.destroy();
+    }
+    
+    forecastChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Predicted Crimes',
+                data: predictions,
+                borderColor: 'rgb(75, 192, 192)',
+                backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                tension: 0.1,
+                fill: true
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: `Crime Forecast - ${data.model_type} Model`
+                },
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Predicted Crime Count'
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Date'
+                    }
+                }
+            }
+        }
+    });
+}
+
+function updateForecastTable(data) {
+    const tbody = document.getElementById('forecastTableBody');
+    tbody.innerHTML = '';
+    
+    const forecast = data.forecast || [];
+    
+    forecast.forEach(day => {
+        const date = new Date(day.date);
+        const dayOfWeek = date.toLocaleDateString('en-US', { weekday: 'long' });
+        
+        const row = tbody.insertRow();
+        row.innerHTML = `
+            <td>${date.toLocaleDateString()}</td>
+            <td>${dayOfWeek}</td>
+            <td><strong>${day.predicted_crimes}</strong></td>
+            <td>±15%</td>
+            <td>${dayOfWeek === 'Saturday' || dayOfWeek === 'Sunday' ? 'Weekend' : 'Weekday'}</td>
+        `;
+    });
+}
+
+function exportForecast() {
+    if (!forecastData) {
+        showError('messages', 'No forecast data to export');
+        return;
+    }
+    
+    const csv = generateCSV(forecastData.forecast, ['date', 'predicted_crimes']);
+    downloadCSV(csv, 'crime_forecast.csv');
+    showSuccess('messages', 'Forecast data exported successfully');
+}
+</script>
+{% endblock %}

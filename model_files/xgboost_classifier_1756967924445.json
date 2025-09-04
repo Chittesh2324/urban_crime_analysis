@@ -1,0 +1,59 @@
+{
+  "learner": {
+    "attributes": {
+      "best_iteration": "79",
+      "best_ntree_limit": "80",
+      "best_score": "0.00166579566239875",
+      "scikit_learn": "{\"use_label_encoder\": null, \"n_estimators\": 200, \"objective\": \"multi:softprob\", \"max_depth\": 6, \"max_leaves\": null, \"max_bin\": null, \"grow_policy\": null, \"learning_rate\": 0.1, \"verbosity\": null, \"booster\": null, \"tree_method\": null, \"gamma\": null, \"min_child_weight\": 1, \"max_delta_step\": null, \"subsample\": 0.8, \"sampling_method\": null, \"colsample_bytree\": 1, \"colsample_bylevel\": 1, \"colsample_bynode\": 1, \"reg_alpha\": 0, \"reg_lambda\": 1, \"scale_pos_weight\": null, \"base_score\": null, \"random_state\": 42, \"missing\": NaN, \"num_parallel_tree\": null, \"monotone_constraints\": null, \"interaction_constraints\": null, \"importance_type\": \"gain\", \"gpu_id\": null, \"validate_parameters\": null, \"predictor\": null, \"enable_categorical\": false, \"feature_types\": null, \"max_cat_to_onehot\": null, \"eval_metric\": null, \"early_stopping_rounds\": null, \"callbacks\": null}"
+    },
+    "feature_names": [
+      "latitude",
+      "longitude", 
+      "hour",
+      "day_of_week",
+      "month",
+      "district",
+      "ward",
+      "beat",
+      "community_area"
+    ],
+    "feature_types": null,
+    "gradient_booster": {
+      "model": {
+        "gbtree_model_param": {
+          "num_trees": "80",
+          "num_roots": "1",
+          "num_feature": "9",
+          "pad_value": "0",
+          "num_pbuffer_deprecated": "1",
+          "num_output_group": "5",
+          "size_leaf_vector": "0",
+          "num_class": "5"
+        },
+        "trees": [],
+        "tree_info": []
+      },
+      "name": "gbtree"
+    },
+    "objective": {
+      "name": "multi:softprob",
+      "softmax_multiclass_param": {
+        "num_class": "5"
+      }
+    },
+    "learner_model_param": {
+      "base_score": "0.5",
+      "boost_from_average": "1",
+      "num_class": "5",
+      "num_feature": "9",
+      "num_target": "1",
+      "objective": "multi:softprob",
+      "predictor": "cpu_predictor"
+    }
+  },
+  "version": [
+    1,
+    7,
+    4
+  ]
+}

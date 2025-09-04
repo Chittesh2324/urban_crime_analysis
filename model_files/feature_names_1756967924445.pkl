@@ -1,0 +1,4 @@
+# Feature Names File (Binary)
+# This is a placeholder for the actual feature names list
+# In a real deployment, this would be the actual pickled feature names
+# The ML model manager handles fallback when files are not available

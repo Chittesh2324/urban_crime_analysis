@@ -1,0 +1,4 @@
+# Anomaly Threshold File (Binary)
+# This is a placeholder for the actual anomaly detection threshold
+# In a real deployment, this would be the actual pickled threshold value
+# The ML model manager handles fallback when files are not available
